@@ -2450,6 +2450,7 @@ class Theo {
       while (entHitsSolid(this.x, this.y, 8, 10)) this.y += 1;
     }
     this.held = false; this.holder = null;
+    if (force.x === 0) Sfx.play("gliderDrop");   // 原版 Glider.OnRelease：垂直放下才播 glider_drop
     this.holdGrav = 0.1; this.cannotHold = 0.1;
     let fx = force.x, fy = force.y;
     if (fx !== 0 && fy === 0) fy = -0.4;
@@ -2973,7 +2974,7 @@ function tryPickupHoldable(p){
     if (p.holding && p.holding.slowFall &&
         ((p.gliderBoostT - 0.16 > 0 && p.gliderBoostDir && p.gliderBoostDir.y < 0) ||
          (Math.hypot(p.pickupOldVx, p.pickupOldVy) > 180 && p.pickupOldVy <= 0)))
-      Sfx.play("dreamBounce");   // 原版 glider_platform_dissipate，用近似事件代替
+      Sfx.play("gliderPickup");   // 原版 event:/new_content/game/10_farewell/glider_platform_dissipate
     Sfx.play("pickup");
     return true;
   }
@@ -4131,6 +4132,7 @@ class Glider {
       const open = !near.onGround && near.vy > 20;
       const opening = open && this.anim !== "fall" && this.anim !== "fallLoop";
       if (opening){ this.setAnim("fall"); this.scaleX = 1.5; this.scaleY = 0.6; }
+      if (opening) Sfx.play("gliderEngage");       // 原版 Glider.Update：展开时播 glider_engage
       else if (!open) this.setAnim("held");
       let tx = 1, ty = 1;
       if (open && input.moveY() > 0){ tx = 0.7; ty = 1.4; }
@@ -4194,11 +4196,12 @@ class Glider {
     }
   }
   onCollideH(){
+    Sfx.play(this.vx < 0 ? "gliderWallbounceL" : "gliderWallbounceR");   // 原版 Glider.OnCollideH
     this.vx *= -1;
     this.scaleX = 0.8; this.scaleY = 1.2;
   }
   onCollideV(){
-    if (Math.abs(this.vy) > 8){ this.scaleX = 1.2; this.scaleY = 0.8; }
+    if (Math.abs(this.vy) > 8){ this.scaleX = 1.2; this.scaleY = 0.8; Sfx.play("gliderLand"); }
     this.vy = this.vy < 0 ? this.vy * -0.5 : 0;
   }
   animName(){
@@ -5791,14 +5794,27 @@ function fmtRunTime(t){
   const m = Math.floor(t / 60), s = t - m * 60;
   return String(m).padStart(2, "0") + ":" + s.toFixed(2).padStart(5, "0");
 }
-let _goldenSprites = [], _goldenSpritesKey = "";
+let _goldenSprites = [], _goldenWings = [], _goldenSpritesKey = "";
+/* 原版金草莓是 goldberry 银行：果实 idle00..11，翅膀 wings00..09（单独一套，围着果实拍动）。
+   图集里的路径是 collectables/goldberry/*，不是 strawberry/golden*。 */
 function goldenSprites(){
   const key = ASSETS.spriteCount + "|" + ASSETS.source;
   if (_goldenSpritesKey !== key){
-    _goldenSpritesKey = key; _goldenSprites = [];
-    for (let i = 0; i < STRAW_FRAMES; i++){
-      const sp = sprite("collectables/strawberry/golden" + String(i).padStart(2, "0"));
+    _goldenSpritesKey = key; _goldenSprites = []; _goldenWings = [];
+    for (let i = 0; i < 12; i++){
+      const sp = sprite("collectables/goldberry/idle" + String(i).padStart(2, "0"));
       if (sp) _goldenSprites.push(sp);
+    }
+    if (!_goldenSprites.length){
+      // 兜底：别的图集/旧命名里如果有 strawberry/golden* 也认
+      for (let i = 0; i < STRAW_FRAMES; i++){
+        const sp = sprite("collectables/strawberry/golden" + String(i).padStart(2, "0"));
+        if (sp) _goldenSprites.push(sp);
+      }
+    }
+    for (let i = 0; i < 10; i++){
+      const sp = sprite("collectables/goldberry/wings" + String(i).padStart(2, "0"));
+      if (sp) _goldenWings.push(sp);
     }
   }
   return _goldenSprites;
@@ -5806,7 +5822,12 @@ function goldenSprites(){
 function drawGoldenBerry(x, y){
   const list = goldenSprites();
   if (list.length){
-    const sp = list[Math.floor(world.time * 8) % list.length];
+    const fi = Math.floor(world.time * 8);
+    if (_goldenWings.length){
+      const w = _goldenWings[fi % _goldenWings.length];
+      drawSprite(w, x, y, false);
+    }
+    const sp = list[fi % list.length];
     drawSprite(sp, x, y, false);
     return;
   }
@@ -7079,6 +7100,17 @@ const Sfx = {
       case "dreamIn":    T(130, 55, 0.36, "sine", 0.34); N(0.36, 0.26, 420, 110, "bandpass", 1.2); break;
       case "dreamOut":   T(90, 720, 0.24, "sine", 0.3); N(0.22, 0.2, 1400, 240, "bandpass", 1); T(520, 1040, 0.16, "triangle", 0.18, 0.05); break;
       case "dreamBounce": N(0.14, 0.3, 900, 200, "bandpass", 1); T(600, 220, 0.14, "triangle", 0.24); break;
+      case "gliderPickup": N(0.14, 0.3, 900, 200, "bandpass", 1); T(600, 220, 0.14, "triangle", 0.24); break;
+      case "gliderDrop":   T(260, 140, 0.08, "triangle", 0.12); break;
+      case "gliderEngage": T(300, 520, 0.10, "triangle", 0.20); N(0.10, 0.10, 900, 400, "bandpass", 1); break;
+      case "gliderLand":   N(0.06, 0.18, 300, 110, "lowpass", 1); break;
+      case "gliderWallbounceL":
+      case "gliderWallbounceR": T(250, 470, 0.08, "square", 0.12); break;
+      case "gliderEmancipate": T(600, 200, 0.20, "sine", 0.20); break;
+      case "screenentryGolden": T(520, 780, 0.08, "triangle", 0.18); break;
+      case "screenentryGran":   T(440, 660, 0.08, "triangle", 0.18); break;
+      case "screenentryLowgrav": T(380, 560, 0.08, "triangle", 0.18); break;
+      case "bounceBoost":  T(320, 640, 0.12, "triangle", 0.26); break;
       case "boost":      T(300, 920, 0.18, "triangle", 0.3); T(620, 1400, 0.15, "sine", 0.16, 0.05); break;
       case "boostRed":   T(220, 540, 0.20, "sawtooth", 0.16); N(0.18, 0.26, 1800, 400, "bandpass", 0.9); break;
       case "boostRespawn": T(480, 720, 0.08, "sine", 0.12); break;
@@ -7132,7 +7164,8 @@ const SFX_EVENTS = {
   throw: ["throw", "crystaltheo_throw", "char_mad_crystaltheo_throw_*", "char_mad_crystaltheo_throw", "event_char_madeline_crystaltheo_throw"],
   feather: ["feather", "feather_get", "starfly", "game_06_feather_get"],
   strawberry: ["strawberry", "strawberry_get", "game_gen_strawberry_red_get_*", "game_gen_strawberry_touch"],
-  golden: ["golden", "strawberry_golden", "game_gen_strawberry_golden_get", "game_gen_strawberry_golden_get_*", "event_game_general_strawberry_golden_get"],
+  golden: ["golden", "strawberry_golden", "game_gen_strawberry_golden_get", "game_gen_strawberry_golden_get_*",
+    "game_10_strawberry_gold_detach", "event_game_general_strawberry_golden_get"],
   bumper: ["bumper", "bumper_hit", "game_06_pinballbumper_hit_*", "game_09_pinballbumper_hit_*", "event_game_09_obsidian_bumper"],
   bounce: ["bounce", "puffer_bounce", "game_10_puffer_boop"],
   puffer: ["puffer", "puffer_explode", "puffer_boom", "game_10_puffer_splode_*", "event_game_09_obsidian_puffer_explode"],
@@ -7155,6 +7188,18 @@ const SFX_EVENTS = {
   duck: ["duck", "char_mad_duck_*", "char_mad_duck"],
   climbLedge: ["climbledge", "char_mad_climb_ledge_*", "char_mad_climb_ledge"],
   wallslide: ["wallslide", "char_mad_wallslide_general"],
+  // ---- new_content（Farewell / Chapter 9）里的果冻与金草莓：用户提供的 new_content 包可直接认领 ----
+  gliderPickup: ["gliderpickup", "glider_platform_dissipate", "game_10_glider_platform_dissipate_*", "game_10_glider_platform_dissipate"],
+  gliderDrop: ["gliderdrop", "char_mad_glider_drop_*", "char_mad_glider_drop", "event_new_content_char_madeline_glider_drop"],
+  gliderEngage: ["gliderengage", "game_10_glider_engage_*", "game_10_glider_engage", "event_new_content_game_10_farewell_glider_engage"],
+  gliderLand: ["gliderland", "game_10_glider_land", "event_new_content_game_10_farewell_glider_land"],
+  gliderWallbounceL: ["gliderwallbouncel", "game_10_glider_wallbounce_left"],
+  gliderWallbounceR: ["gliderwallbouncer", "game_10_glider_wallbounce_right"],
+  gliderEmancipate: ["glideremancipate", "game_10_glider_emancipate"],
+  screenentryGolden: ["screenentrygolden", "char_mad_screenentry_golden"],
+  screenentryGran: ["screenentrygran", "char_mad_screenentry_gran", "char_mad_screenentry_gran_landing"],
+  screenentryLowgrav: ["screenentrylowgrav", "char_mad_screenentry_lowgrav"],
+  bounceBoost: ["bounceboost", "char_mad_bounce_boost"],
 };
 /* Badeline 版采样别名：照原版 SFX.MadelineToBadelineSound，把 event:/char/madeline/* 换成
    event:/char/badeline/*，工程里的 char_mad_* 换成 char_bad_*（用户导入原版音效时自动认领）。 */

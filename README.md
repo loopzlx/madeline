@@ -616,6 +616,16 @@ Claude 那版把「角色本体」做得更贴近原版，这一轮把它的做�
 - **限制**：SND 里不是明文 FSB5 的加密 bank 跳过并计数（`bankEncrypted`）；只支持 24-bit 基数树 STDT；没有做 bank 里 `STDT` 32-bit 变体。
 - 测试：`test/item5.test.js` 用合成 bank（RIFF/FEV + FMT + EVTB + TLNB + WAIB + WAV + STDT + SND）验证版本、事件路径、事件→`(0,0)` 采样映射、FSB5 切片和采样名兜底，8 项断言全过。
 
+## 本轮（二十三）原版文件导入适配（用真实 Celeste 文件核对）
+
+用用户提供的 `Gameplay.meta` + `Gameplay0.data`（4096×4096，6824 个精灵）、`celeste-sfx.zip`（37 个事件音效）、`new_content.zip`（485 个第 9 章采样）逐项核对：
+
+- **图集**：`buildAtlases` 对真实 `Gameplay.meta` + `Gameplay0.data` 端到端通过 —— 1 页、6824 精灵、`decodeData` 出 4096×4096 RGBA（约 1790 万非零字节）；`characters/player/*`（含 `duck`、`climb00..14`、`dangling*`）、`characters/badeline/*`、`characters/player_badeline/*`、`collectables/strawberry/*`、`objects/*`、`particles/smoke0..3` 路径都对得上。
+- **金草莓贴图路径修正**：原版图集是 `collectables/goldberry/idle00..11` + `collectables/goldberry/wings00..09`，之前写的 `collectables/strawberry/golden00..06` 根本不存在（会一直用程序化兜底）。现在 `goldenSprites()` 读 `collectables/goldberry/idle*`，`drawGoldenBerry()` 先画 `wings*` 再画果实；旧命名 `strawberry/golden*` 保留为兜底。
+- **音效认领**：`celeste-sfx.zip` 37/37 全部认领。`new_content.zip` 里页面用得上的果冻 / 金草莓事件补进 `SFX_EVENTS`：`gliderPickup`（`game_10_glider_platform_dissipate_*`）、`gliderDrop`（`char_mad_glider_drop_*`）、`gliderEngage`、`gliderLand`、`gliderWallbounceL/R`、`gliderEmancipate`、`screenentryGolden/Gran/Lowgrav`、`bounceBoost`、`golden`（`game_10_strawberry_gold_detach`）。认领数 186 → 201；其余 284 个是环境音 / 旁白 / 剧情音，页面没有对应实体，不认领。
+- **果冻音效接线**（照原版 `Glider.cs`）：展开时 `glider_engage`、撞墙 `glider_wallbounce_left/right`、落地 `glider_land`、垂直放下 `glider_drop`；`PickupCoroutine` 里原来的 `dreamBounce` 近似换成 `gliderPickup`（`glider_platform_dissipate`）。没导入采样时走新增的合成兜底。
+- 测试脚本：`test/real-assets.test.js`（meta/data 解析与路径核对）、`test/real-import.test.js`（真实文件走 `buildAtlases` 端到端）、`test/sound-map.test.js`（两个音效包逐文件认领统计）。
+
 ## 已知限制
 
 - 需要 File System Access API：桌面 Chrome / Edge。Safari、Firefox 只能「文件夹上传」或拖文件；
